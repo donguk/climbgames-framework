@@ -69,7 +69,7 @@ namespace ClimbGames
         private bool hasDeferred = false;
         private T deferredType;
         private IStateParam deferredParam;
-        private bool deferredAllowRestart;
+        private bool deferredRestartIfSame;
 
         /// <summary>상태 타입이 바뀔 때만 호출된다. 같은 상태 재진입(Restart)에서는 호출되지 않는다.</summary>
         public event Action<T> onChange;
@@ -135,10 +135,10 @@ namespace ClimbGames
 
         /// <summary>
         /// 상태를 전환한다.
-        /// 요청한 상태가 현재 상태와 같으면 allowRestart 가 true 일 때 재진입(Restart)하고, false 면 무시한다.
+        /// 요청한 상태가 현재 상태와 같으면 restartIfSame 가 true 일 때만 재진입(Restart)하고, 기본(false)은 무시한다.
         /// 전환 도중(OnExit/OnEnter/onChange 안)에 호출되면 지금 전환이 끝난 뒤에 실행된다.
         /// </summary>
-        public void ChangeState(T type, IStateParam param = default, bool allowRestart = true)
+        public void ChangeState(T type, IStateParam param = default, bool restartIfSame = false)
         {
             if (isDisposed)
                 return;
@@ -148,14 +148,14 @@ namespace ClimbGames
                 hasDeferred = true;
                 deferredType = type;
                 deferredParam = param;
-                deferredAllowRestart = allowRestart;
+                deferredRestartIfSame = restartIfSame;
 
                 if (showDebug)
                     Debug.Log($"[{Name}] Deferred: {type}");
                 return;
             }
 
-            Transition(type, param, allowRestart);
+            Transition(type, param, restartIfSame);
 
             int chain = 0;
             while (hasDeferred && isDisposed == false)
@@ -169,14 +169,14 @@ namespace ClimbGames
 
                 T nextType = deferredType;
                 IStateParam nextParam = deferredParam;
-                bool nextAllowRestart = deferredAllowRestart;
+                bool nextRestartIfSame = deferredRestartIfSame;
                 ClearDeferred();
 
-                Transition(nextType, nextParam, nextAllowRestart);
+                Transition(nextType, nextParam, nextRestartIfSame);
             }
         }
 
-        private void Transition(T type, IStateParam param, bool allowRestart)
+        private void Transition(T type, IStateParam param, bool restartIfSame)
         {
             if (states.TryGetValue(type, out var state) == false)
             {
@@ -186,7 +186,7 @@ namespace ClimbGames
 
             if (base.CurrentState == state)
             {
-                if (allowRestart == false)
+                if (restartIfSame == false)
                     return;
 
                 isChanging = true;
@@ -237,7 +237,7 @@ namespace ClimbGames
             hasDeferred = false;
             deferredType = default;
             deferredParam = default;
-            deferredAllowRestart = default;
+            deferredRestartIfSame = default;
         }
 
         public override void Stop()
