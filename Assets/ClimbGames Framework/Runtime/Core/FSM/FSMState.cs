@@ -78,6 +78,7 @@ namespace ClimbGames
         {
             protected StateBase(FSM<T> fsm) : base(fsm)
             {
+
             }
 
             protected sealed override void OnEnter()
@@ -92,7 +93,7 @@ namespace ClimbGames
                 OnEnter(default);
             }
 
-            protected virtual void OnEnter(TParam param = default)
+            protected virtual void OnEnter(TParam param)
             {
 
             }
