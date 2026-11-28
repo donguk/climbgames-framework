@@ -99,74 +99,169 @@ namespace ClimbGames
             Addressables.Release(asset);
         }
 
+        /// <summary>실패하면 핸들을 해제하고 default 를 돌려준다.</summary>
         public static T LoadAsset<T>(string key)
         {
-            var asyncHandle = Addressables.LoadAssetAsync<T>(key);
-            T asset = asyncHandle.WaitForCompletion();
+            AsyncOperationHandle<T> handle = default;
+            System.Exception error = null;
+            try
+            {
+                handle = Addressables.LoadAssetAsync<T>(key);
+                handle.WaitForCompletion();
+            }
+            catch (System.Exception e)
+            {
+                error = e;
+            }
 
-            return asset;
+            if (IsSucceeded(handle, error))
+                return handle.Result;
+
+            ReleaseFailed(handle, key, $"LoadAsset<{typeof(T).Name}>", error);
+            return default;
         }
 
+        /// <summary>실패하면 핸들을 해제하고 default 를 돌려준다.</summary>
         public static async UniTask<T> LoadAssetAsync<T>(string key)
         {
-            var asyncHandle = Addressables.LoadAssetAsync<T>(key);
-            await asyncHandle;
+            AsyncOperationHandle<T> handle = default;
+            System.Exception error = null;
+            try
+            {
+                handle = Addressables.LoadAssetAsync<T>(key);
+                await handle;
+            }
+            catch (System.Exception e)
+            {
+                error = e;
+            }
 
-            return asyncHandle.Result;
+            if (IsSucceeded(handle, error))
+                return handle.Result;
+
+            ReleaseFailed(handle, key, $"LoadAssetAsync<{typeof(T).Name}>", error);
+            return default;
         }
 
+        /// <summary>실패하면 핸들을 해제하고 null 을 돌려준다.</summary>
         public static IList<T> LoadAssets<T>(string key)
         {
-            var asyncHandle = Addressables.LoadAssetsAsync<T>(key);
-            IList<T> list = asyncHandle.WaitForCompletion();
+            AsyncOperationHandle<IList<T>> handle = default;
+            System.Exception error = null;
+            try
+            {
+                handle = Addressables.LoadAssetsAsync<T>(key);
+                handle.WaitForCompletion();
+            }
+            catch (System.Exception e)
+            {
+                error = e;
+            }
 
-            return list;
+            if (IsSucceeded(handle, error))
+                return handle.Result;
+
+            ReleaseFailed(handle, key, $"LoadAssets<{typeof(T).Name}>", error);
+            return null;
         }
 
+        /// <summary>실패하면 핸들을 해제하고 null 을 돌려준다.</summary>
         public static async UniTask<IList<T>> LoadAssetsAsync<T>(string key)
         {
-            var asyncHandle = Addressables.LoadAssetsAsync<T>(key);
-            await asyncHandle;
+            AsyncOperationHandle<IList<T>> handle = default;
+            System.Exception error = null;
+            try
+            {
+                handle = Addressables.LoadAssetsAsync<T>(key);
+                await handle;
+            }
+            catch (System.Exception e)
+            {
+                error = e;
+            }
 
-            return asyncHandle.Result;
+            if (IsSucceeded(handle, error))
+                return handle.Result;
+
+            ReleaseFailed(handle, key, $"LoadAssetsAsync<{typeof(T).Name}>", error);
+            return null;
         }
 
+        /// <summary>실패하면 핸들을 해제하고 default 를 돌려준다.</summary>
         public static async UniTask<T> InstantiateAsync<T>(string key, Transform parent = null)
         {
-            var asyncHandle = Addressables.InstantiateAsync(key, parent);
-            await asyncHandle;
-
-            GameObject go = asyncHandle.Result;
-            go.AddComponent<AssetInstanceHandler>().Initialize(asyncHandle);
-            return go.GetComponent<T>();
+            GameObject go = await InstantiateAsync(key, parent);
+            return go != null ? go.GetComponent<T>() : default;
         }
 
+        /// <summary>실패하면 핸들을 해제하고 null 을 돌려준다.</summary>
         public static async UniTask<GameObject> InstantiateAsync(string key, Transform parent = null)
         {
-            var asyncHandle = Addressables.InstantiateAsync(key, parent);
-            await asyncHandle;
+            AsyncOperationHandle<GameObject> handle = default;
+            System.Exception error = null;
+            try
+            {
+                handle = Addressables.InstantiateAsync(key, parent);
+                await handle;
+            }
+            catch (System.Exception e)
+            {
+                error = e;
+            }
 
-            GameObject go = asyncHandle.Result;
-            go.AddComponent<AssetInstanceHandler>().Initialize(asyncHandle);
-            return go;
+            return AttachInstance(handle, key, "InstantiateAsync", error);
         }
 
+        /// <summary>실패하면 핸들을 해제하고 default 를 돌려준다.</summary>
         public static T Instantiate<T>(string key, Transform parent = null)
         {
-            var asyncHandle = Addressables.InstantiateAsync(key, parent);
-            GameObject go = asyncHandle.WaitForCompletion();
-
-            go.AddComponent<AssetInstanceHandler>().Initialize(asyncHandle);
-            return go.GetComponent<T>();
+            GameObject go = Instantiate(key, parent);
+            return go != null ? go.GetComponent<T>() : default;
         }
 
+        /// <summary>실패하면 핸들을 해제하고 null 을 돌려준다.</summary>
         public static GameObject Instantiate(string key, Transform parent = null)
         {
-            var asyncHandle = Addressables.InstantiateAsync(key, parent);
-            GameObject go = asyncHandle.WaitForCompletion();
+            AsyncOperationHandle<GameObject> handle = default;
+            System.Exception error = null;
+            try
+            {
+                handle = Addressables.InstantiateAsync(key, parent);
+                handle.WaitForCompletion();
+            }
+            catch (System.Exception e)
+            {
+                error = e;
+            }
 
-            go.AddComponent<AssetInstanceHandler>().Initialize(asyncHandle);
-            return go;
+            return AttachInstance(handle, key, "Instantiate", error);
+        }
+
+        private static GameObject AttachInstance(AsyncOperationHandle<GameObject> handle, string key, string op, System.Exception error)
+        {
+            if (IsSucceeded(handle, error) && handle.Result != null)
+            {
+                GameObject go = handle.Result;
+                go.AddComponent<AssetInstanceHandler>().Initialize(handle);
+                return go;
+            }
+
+            ReleaseFailed(handle, key, op, error);
+            return null;
+        }
+
+        private static bool IsSucceeded(AsyncOperationHandle handle, System.Exception error)
+        {
+            return error == null && handle.IsValid() && handle.Status == AsyncOperationStatus.Succeeded;
+        }
+
+        private static void ReleaseFailed(AsyncOperationHandle handle, string key, string op, System.Exception error)
+        {
+            string reason = error?.Message ?? (handle.IsValid() ? handle.OperationException?.Message : null);
+            Debug.LogWarning($"[AssetManager] {op} failed: {key}{(string.IsNullOrEmpty(reason) ? string.Empty : $" ({reason})")}");
+
+            if (handle.IsValid())
+                Addressables.Release(handle);
         }
     }
 }

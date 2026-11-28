@@ -27,13 +27,24 @@ namespace ClimbGames
                 FSMUpdater.Instance.Remove(this);
         }
 
-        protected virtual void Clear()
+        /// <summary>
+        /// 현재 상태를 Exit 하고 정지한다. 등록된 상태 목록은 유지되므로 Start 로 다시 시작할 수 있다.
+        /// </summary>
+        public virtual void Stop()
         {
+            if (isDisposed)
+                return;
+
             Pause();
 
             CurrentState?.Exit();
             CurrentState = null;
             BeforeState = null;
+        }
+
+        protected virtual void Clear()
+        {
+            Stop();
         }
 
         public virtual void Dispose()
@@ -48,10 +59,19 @@ namespace ClimbGames
 
     public partial class FSM<T> : FSM
     {
+        private const int MaxDeferredChain = 8;
+
         private Dictionary<T, StateBase> states = new Dictionary<T, StateBase>(EqualityComparer<T>.Default);
         private bool isChanging = false;
         private bool showDebug = false;
 
+        // 전환 도중(Exit/Enter/onChange) 들어온 요청. 마지막 요청만 유지한다.
+        private bool hasDeferred = false;
+        private T deferredType;
+        private IStateParam deferredParam;
+        private bool deferredAllowRestart;
+
+        /// <summary>상태 타입이 바뀔 때만 호출된다. 같은 상태 재진입(Restart)에서는 호출되지 않는다.</summary>
         public event Action<T> onChange;
 
         public new StateBase CurrentState => base.CurrentState as StateBase;
@@ -67,6 +87,9 @@ namespace ClimbGames
 
         public void Initialize(params (T, StateBase)[] states)
         {
+            if (isDisposed)
+                return;
+
             Clear();
 
             foreach (var (type, state) in states)
@@ -84,67 +107,174 @@ namespace ClimbGames
             return this;
         }
 
-        public void Start(T type)
+        public void Start(T type, IStateParam param = default)
         {
-            ChangeState(type);
+            if (isDisposed)
+                return;
+
+            ChangeState(type, param);
             Resume();
         }
 
-        public void ChangeState(T type, IStateParam param = default)
+        /// <summary>
+        /// 현재 상태를 Exit → Enter(param) 으로 다시 진입한다. onChange 는 호출되지 않는다.
+        /// </summary>
+        public void Restart(IStateParam param = default)
+        {
+            if (isDisposed)
+                return;
+
+            if (base.CurrentState == null)
+            {
+                Debug.LogWarning($"[{Name}] Restart ignored: No current state.");
+                return;
+            }
+
+            ChangeState(CurrentType, param, true);
+        }
+
+        /// <summary>
+        /// 상태를 전환한다.
+        /// 요청한 상태가 현재 상태와 같으면 allowRestart 가 true 일 때 재진입(Restart)하고, false 면 무시한다.
+        /// 전환 도중(OnExit/OnEnter/onChange 안)에 호출되면 지금 전환이 끝난 뒤에 실행된다.
+        /// </summary>
+        public void ChangeState(T type, IStateParam param = default, bool allowRestart = true)
         {
             if (isDisposed)
                 return;
 
             if (isChanging)
             {
-                Debug.LogWarning($"[{Name}] State{type.ToString()} change ignored: Currently transitioning to {CurrentState.Name}");
+                hasDeferred = true;
+                deferredType = type;
+                deferredParam = param;
+                deferredAllowRestart = allowRestart;
+
+                if (showDebug)
+                    Debug.Log($"[{Name}] Deferred: {type}");
                 return;
             }
 
-            if (states.TryGetValue(type, out var state))
+            Transition(type, param, allowRestart);
+
+            int chain = 0;
+            while (hasDeferred && isDisposed == false)
             {
-                if (base.CurrentState == state)
+                if (++chain > MaxDeferredChain)
+                {
+                    Debug.LogError($"[{Name}] Deferred change chain exceeded {MaxDeferredChain}. Last request {deferredType} dropped.");
+                    ClearDeferred();
+                    break;
+                }
+
+                T nextType = deferredType;
+                IStateParam nextParam = deferredParam;
+                bool nextAllowRestart = deferredAllowRestart;
+                ClearDeferred();
+
+                Transition(nextType, nextParam, nextAllowRestart);
+            }
+        }
+
+        private void Transition(T type, IStateParam param, bool allowRestart)
+        {
+            if (states.TryGetValue(type, out var state) == false)
+            {
+                Debug.LogWarning($"[{Name}] State{type.ToString()} is not exist.");
+                return;
+            }
+
+            if (base.CurrentState == state)
+            {
+                if (allowRestart == false)
                     return;
 
                 isChanging = true;
                 try
                 {
-                    StateBase stateBase = CurrentState;
-                    T stateType = CurrentType;
-
-                    base.CurrentState = state;
-                    CurrentType = type;
-
                     if (showDebug)
-                        Debug.Log($"[{Name}] ChangeState: {stateBase?.Name ?? "None"} > {CurrentState.Name}");
+                        Debug.Log($"[{Name}] Reenter: {state.Name}");
 
-                    stateBase?.Exit();
-                    base.BeforeState = stateBase;
-                    BeforeType = stateType;
-                    CurrentState.Enter(param);
-
-                    onChange?.Invoke(CurrentType);
+                    state.Exit();
+                    state.Enter(param);
                 }
                 finally
                 {
                     isChanging = false;
                 }
+                return;
             }
-            else
+
+            isChanging = true;
+            try
             {
-                Debug.LogWarning($"[{Name}] State{type.ToString()} is not exist.");
+                StateBase stateBase = CurrentState;
+                T stateType = CurrentType;
+
+                base.CurrentState = state;
+                CurrentType = type;
+
+                if (showDebug)
+                    Debug.Log($"[{Name}] ChangeState: {stateBase?.Name ?? "None"} > {CurrentState.Name}");
+
+                stateBase?.Exit();
+                base.BeforeState = stateBase;
+                BeforeType = stateType;
+                state.Enter(param);
+
+                // OnEnter 안에서 Stop/Dispose 된 경우 이벤트를 보내지 않는다.
+                if (isDisposed == false && base.CurrentState == state)
+                    onChange?.Invoke(type);
             }
+            finally
+            {
+                isChanging = false;
+            }
+        }
+
+        private void ClearDeferred()
+        {
+            hasDeferred = false;
+            deferredType = default;
+            deferredParam = default;
+            deferredAllowRestart = default;
+        }
+
+        public override void Stop()
+        {
+            if (isDisposed)
+                return;
+
+            // OnExit 안에서 들어온 전환 요청은 정지와 함께 버린다.
+            bool wasChanging = isChanging;
+            isChanging = true;
+            try
+            {
+                base.Stop();
+            }
+            finally
+            {
+                isChanging = wasChanging;
+            }
+
+            ClearDeferred();
+            CurrentType = default;
+            BeforeType = default;
         }
 
         protected override void Clear()
         {
             base.Clear();
-            states.Clear();
+            states?.Clear();
         }
 
         public override void Dispose()
         {
+            if (isDisposed)
+                return;
+
             base.Dispose();
+            ClearDeferred();
             states = null;
         }
     }
