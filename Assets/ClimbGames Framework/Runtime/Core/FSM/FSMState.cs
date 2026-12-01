@@ -14,9 +14,26 @@ namespace ClimbGames
             public virtual string Name => GetType().Name;
             protected IStateParam param => _param;
 
+            /// <summary>
+            /// 머신을 받지 않는 생성자. AddState 로 등록할 때 머신이 연결된다 (그 전까지 fsm 은 null 이므로 생성자에서 쓰지 않는다).
+            /// </summary>
+            protected StateBase()
+            {
+            }
+
             public StateBase(FSM fsm)
             {
                 _fsm = fsm;
+            }
+
+            // AddState 에서 호출. 다른 머신에 이미 연결된 상태면 false
+            internal bool Attach(FSM fsm)
+            {
+                if (_fsm != null && _fsm != fsm)
+                    return false;
+
+                _fsm = fsm;
+                return true;
             }
 
             internal void Enter(IStateParam param)
@@ -68,6 +85,11 @@ namespace ClimbGames
         {
             protected FSM<T> fsm => _fsm as FSM<T>;
 
+            /// <summary>머신은 AddState 로 등록할 때 연결된다.</summary>
+            protected StateBase() : base()
+            {
+            }
+
             public StateBase(FSM<T> fsm) : base(fsm)
             {
                 _fsm = fsm;
@@ -76,6 +98,11 @@ namespace ClimbGames
 
         public abstract class StateBase<TParam> : StateBase where TParam : IStateParam
         {
+            /// <summary>머신은 AddState 로 등록할 때 연결된다.</summary>
+            protected StateBase() : base()
+            {
+            }
+
             protected StateBase(FSM<T> fsm) : base(fsm)
             {
 
@@ -97,21 +124,6 @@ namespace ClimbGames
             {
 
             }
-        }
-    }
-
-    public static class FSMExtensions
-    {
-        public static IDisposable AddTo(this IDisposable disposable, FSM.StateBase stateBase)
-        {
-            if (stateBase == null)
-            {
-                disposable.Dispose();
-                return disposable;
-            }
-
-            stateBase.RegisterTo(disposable);
-            return disposable;
         }
     }
 }
