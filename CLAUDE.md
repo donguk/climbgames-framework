@@ -37,13 +37,13 @@ Assets/
 │   │   │   ├── Addressable/    # AssetManager (Addressables 로드/인스턴스/해제, 카탈로그 업데이트)
 │   │   │   ├── Attributes/     # AssetPath, ReadOnly, SingletonConfig
 │   │   │   ├── Debug/          # Conditional 로그 래퍼
-│   │   │   ├── Extensions/     # GameObject, Path, Vector(IsFinite, Flatten, FlatNormalized) 확장
+│   │   │   ├── Extensions/     # GameObject, Path, Vector(IsFinite, Flatten, TryFlatNormalize, FlatNormalized) 확장
 │   │   │   ├── FSM/            # 제네릭 FSM, StateBase, FSMUpdater
 │   │   │   ├── GUI/
 │   │   │   ├── Singleton/      # Singleton, MonoSingleton, ScriptableSingleton
 │   │   │   ├── TaskSequencer/
 │   │   │   ├── Transition/     # UniTask 기반 씬 전환
-│   │   │   └── Utilities/      # ListPoolScope, SerializableDictionary, NormalizedTimer, WeightedRandom, MathUtility(NaN 방어), Easing
+│   │   │   └── Utilities/      # ListPoolScope, SerializableDictionary, NormalizedTimer, WeightedRandom, MathUtility(NaN 방어: OrDefault, ClampFinite, NonNegative, IsPositive, PositiveOr), Easing
 │   │   ├── Table/              # 테이블 데이터 런타임
 │   │   └── UI/                 # UIManager, UIBase, SafeArea, InputBlocker 등
 │   └── Editor/

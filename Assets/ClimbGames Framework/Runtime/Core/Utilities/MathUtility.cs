@@ -29,5 +29,22 @@ namespace ClimbGames
         {
             return float.IsFinite(value) ? Mathf.Max(0f, value) : 0f;
         }
+
+        /// <summary>
+        /// 유한하고 0 보다 큰지.
+        /// </summary>
+        public static bool IsPositive(float value)
+        {
+            return float.IsFinite(value) && value > 0f;
+        }
+
+        /// <summary>
+        /// 유한하고 0 보다 크면 value, 아니면 fallback.
+        /// "적용하거나 무시"는 fallback 에 기존 값을 넘김: field = PositiveOr(input, field)
+        /// </summary>
+        public static float PositiveOr(float value, float fallback)
+        {
+            return IsPositive(value) ? value : fallback;
+        }
     }
 }
